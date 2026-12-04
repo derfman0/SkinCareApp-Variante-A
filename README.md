@@ -1,0 +1,1 @@
+# SkinCareApp-Variante-A

@@ -1044,6 +1044,131 @@ def page_about():
 # NAVIGATION UND START
 # ============================================================
 
+# ============================================================
+# ERWEITERUNGEN: mehr Wirkstoffe, farbige Überschriften, Animationen, Navigation
+# ============================================================
+import re
+
+# ---------- Weitere Wirkstoffe für das Lexikon ----------
+# Name: (Symbol, Kategorie, Beschreibung, Eigenschaften, Tipp)
+ACTIVES.update({
+    "Vitamin C": ("🍊", "Antioxidans",
+        "Vitamin C (Ascorbinsäure) ist ein Antioxidans und steckt häufig in Seren für ein ebenmäßigeres Hautbild.",
+        ["Kann die Haut vor Umwelteinflüssen schützen", "Kann das Hautbild frischer und ebenmäßiger wirken lassen",
+         "Wird oft morgens verwendet"],
+        "Reine Ascorbinsäure ist empfindlich gegenüber Licht und Luft und kann reizen. "
+        "Langsam einführen und tagsüber Sonnenschutz nicht vergessen."),
+    "Azelainsäure": ("🌾", "Unreinheiten",
+        "Azelainsäure kommt in Pflegeprodukten vor, die bei unreiner Haut und bei Rötungen eingesetzt werden.",
+        ["Wird bei unreiner Haut eingesetzt", "Kann Rötungen beruhigen", "Kann das Hautbild ausgleichen"],
+        "Anfangs kann sie leicht brennen oder jucken. In höherer Konzentration wird sie ärztlich verordnet. "
+        "Bei starken Beschwerden bitte zum Hautarzt."),
+    "Glykolsäure": ("🍋", "AHA",
+        "Glykolsäure ist eine Alpha-Hydroxysäure (AHA) und wird in Peelings und Seren eingesetzt.",
+        ["Löst abgestorbene Hautschüppchen an der Oberfläche", "Kann die Haut glatter wirken lassen",
+         "Wird häufig in Peelings verwendet"],
+        "Macht die Haut sonnenempfindlicher: tagsüber Sonnenschutz verwenden. "
+        "Nicht zu oft anwenden, sonst kann die Haut gereizt werden."),
+    "Milchsäure": ("🥛", "AHA",
+        "Milchsäure gehört ebenfalls zu den AHAs und gilt als eher mild. Sie bindet außerdem etwas Feuchtigkeit.",
+        ["Kann die Hautoberfläche sanft glätten", "Bindet Feuchtigkeit", "Wird oft für den Einstieg in Säuren gewählt"],
+        "Auch hier gilt: tagsüber Sonnenschutz und nicht übertreiben."),
+    "Harnstoff (Urea)": ("💧", "Feuchtigkeit",
+        "Harnstoff ist ein Feuchthaltemittel, das auch natürlich in der Haut vorkommt und oft in Pflege für trockene Haut steckt.",
+        ["Bindet Feuchtigkeit", "Beliebt bei trockener, rauer Haut", "In höherer Konzentration glättend"],
+        "Bei sehr empfindlicher oder eingerissener Haut kann er brennen. Dann eine niedrigere Konzentration wählen."),
+    "Squalan": ("🫒", "Pflegeöl",
+        "Squalan ist ein leichtes Pflegeöl, das in vielen Cremes vorkommt und meist gut vertragen wird.",
+        ["Macht die Haut geschmeidig", "Zieht meist schnell ein", "Passt zu vielen Hauttypen"],
+        "Wenig genügt. Es passt oft auch zu Mischhaut."),
+    "Mineralische UV-Filter": ("☀️", "Sonnenschutz",
+        "Zinkoxid und Titandioxid sind mineralische UV-Filter, die in Sonnencremes verwendet werden.",
+        ["Schützen vor UV-Strahlung", "Liegen auf der Hautoberfläche", "Werden oft bei empfindlicher Haut gewählt"],
+        "Sie können einen weißlichen Film hinterlassen. Sonnenschutz braucht genug Menge und muss erneuert werden."),
+    "Allantoin": ("🌼", "Beruhigend",
+        "Allantoin ist ein milder Pflegewirkstoff und kommt in vielen beruhigenden Produkten vor.",
+        ["Kann die Haut beruhigen", "Unterstützt ein geschmeidiges Hautgefühl", "Wird meist gut vertragen"],
+        "Oft in Produkten für empfindliche oder beanspruchte Haut zu finden."),
+    "Centella Asiatica (Cica)": ("🌱", "Beruhigend",
+        "Centella asiatica, oft „Cica“ genannt, ist ein Pflanzenextrakt in beruhigender Pflege.",
+        ["Wird in beruhigender Pflege eingesetzt", "Beliebt bei empfindlicher, geröteter Haut",
+         "Passt gut in einfache Routinen"],
+        "Die Wirkung hängt stark vom Produkt ab. Bei Pflanzenstoffen sind Allergien möglich: "
+        "Neues zuerst an einer kleinen Stelle testen."),
+    "Aloe Vera": ("🪴", "Feuchtigkeit",
+        "Aloe Vera ist ein Pflanzenextrakt, der Feuchtigkeit spendet und sich kühlend anfühlt.",
+        ["Spendet Feuchtigkeit", "Fühlt sich angenehm kühlend an", "Steckt in vielen Gels und Lotionen"],
+        "Allergien sind möglich. Ein Aloe-Gel ersetzt keinen Sonnenschutz."),
+    "Benzoylperoxid": ("🧴", "Unreinheiten",
+        "Benzoylperoxid wird bei Pickeln eingesetzt und wirkt gegen Bakterien auf der Haut.",
+        ["Wird gezielt bei Pickeln eingesetzt", "Kann die Haut austrocknen und reizen",
+         "Gibt es in verschiedenen Konzentrationen"],
+        "Niedrig anfangen und sparsam auftragen. Es kann Textilien bleichen. "
+        "Bei starken Unreinheiten bitte Hautarzt fragen."),
+    "Bakuchiol": ("🌸", "Anti-Aging",
+        "Bakuchiol ist ein pflanzlicher Wirkstoff, der oft als sanftere Alternative zu Retinol beworben wird.",
+        ["Wird in Anti-Aging-Pflege eingesetzt", "Wird oft von empfindlicher Haut besser vertragen als Retinol",
+         "Zur Wirkung gibt es bisher weniger Daten als bei Retinol"],
+        "Wer Retinol nicht verträgt, kann es ausprobieren. Die Wirkung ist aber weniger gut belegt."),
+    "Peptide": ("🔗", "Anti-Aging",
+        "Peptide sind kurze Ketten aus Aminosäuren und kommen in vielen Anti-Aging-Cremes vor.",
+        ["Werden in Pflege für reifere Haut eingesetzt", "Meist gut verträglich",
+         "Die Wirkung hängt stark vom Produkt ab"],
+        "Kein Produkt kann Falten garantiert entfernen."),
+    "Vitamin E (Tocopherol)": ("🌻", "Antioxidans",
+        "Vitamin E ist ein Antioxidans und steckt in vielen Cremes und Ölen.",
+        ["Pflegt und macht die Haut geschmeidig", "Wird oft zusammen mit Vitamin C verwendet",
+         "Hilft, Öle in Produkten haltbar zu machen"],
+        "Bei zu Unreinheiten neigender Haut können reichhaltige Vitamin-E-Öle zu schwer sein."),
+    "Sheabutter": ("🌰", "Reichhaltige Pflege",
+        "Sheabutter ist ein pflanzliches Fett, das viele reichhaltige Cremes enthalten.",
+        ["Pflegt trockene, raue Haut", "Macht die Haut geschmeidig", "Bildet einen schützenden Film"],
+        "Für fettige oder zu Unreinheiten neigende Haut kann sie zu reichhaltig sein."),
+    "Teebaumöl": ("🍃", "Unreinheiten",
+        "Teebaumöl ist ein ätherisches Öl, das in Produkten gegen Unreinheiten vorkommt.",
+        ["Wird bei unreiner Haut eingesetzt", "Hat antibakterielle Eigenschaften",
+         "In Pflegeprodukten nur in niedriger Konzentration"],
+        "Nie unverdünnt auftragen. Es kann Allergien und Reizungen auslösen."),
+})
+
+# Weitere Stichwörter für den Inhaltsstoffe-Check
+INGREDIENTS.update({
+    "ascorbic": ("ℹ️", "Vitamin C: Antioxidans, kann reizen. Tagsüber Sonnenschutz verwenden."),
+    "azelaic acid": ("ℹ️", "Azelainsäure: wird bei unreiner Haut eingesetzt, kann anfangs brennen."),
+    "lactic acid": ("ℹ️", "Milchsäure (AHA): mild, macht die Haut aber sonnenempfindlicher."),
+    "benzoyl peroxide": ("⚠️", "Kann stark austrocknen und reizen. Niedrig anfangen."),
+    "tea tree": ("⚠️", "Teebaumöl: kann Allergien und Reizungen auslösen."),
+    "melaleuca": ("⚠️", "Teebaumöl: kann Allergien und Reizungen auslösen."),
+    "urea": ("✅", "Harnstoff: bindet Feuchtigkeit, gut bei trockener Haut."),
+    "squalane": ("✅", "Leichtes Pflegeöl, meist gut verträglich."),
+    "zinc oxide": ("✅", "Mineralischer UV-Filter, oft bei empfindlicher Haut gewählt."),
+    "titanium dioxide": ("✅", "Mineralischer UV-Filter."),
+    "allantoin": ("✅", "Beruhigend und pflegend."),
+    "centella": ("✅", "Beruhigender Pflanzenextrakt (Cica)."),
+    "aloe": ("✅", "Spendet Feuchtigkeit, fühlt sich kühlend an."),
+    "bakuchiol": ("ℹ️", "Pflanzliche Retinol-Alternative, Wirkung weniger gut belegt."),
+    "tocopherol": ("✅", "Vitamin E: Antioxidans, pflegend."),
+    "shea": ("✅", "Reichhaltige Pflege, für sehr fettige Haut eher zu schwer."),
+})
+
+# ---------- Überschriften: Text mit Farbverlauf, Emojis behalten ihre eigene Farbe ----------
+_html_ohne_titel_fix = html
+
+
+def _titel_aufteilen(treffer):
+    """Trennt Emojis und Satzzeichen am Rand vom Titeltext. Nur der Text bekommt den Farbverlauf."""
+    attribute, text = treffer.group(1), treffer.group(2).strip()
+    teile = re.match(r"^([\W\u2139]*)(.*?)(\W*)$", text, re.S)  # \u2139 = Symbol "i" (Info)
+    vorne, mitte, hinten = teile.groups()
+    return (f'<div class="hero-title"{attribute}><span class="emoji">{vorne}</span>'
+            f'<span class="grad">{mitte}</span><span class="emoji">{hinten}</span></div>')
+
+
+def html(body, sidebar=False):
+    """Wie vorher, aber Überschriften werden vorher passend aufgeteilt."""
+    body = re.sub(r'<div class="hero-title"([^>]*)>(.*?)</div>', _titel_aufteilen, str(body), flags=re.S)
+    _html_ohne_titel_fix(body, sidebar)
+
 
 PAGES = {
     "Start": page_home,
@@ -1057,19 +1182,47 @@ PAGES = {
     "Info": page_about,
 }
 
-# ---------- Design der Navigation und der Buttons ----------
+# ---------- Design: Farben, Navigation, Buttons, Animationen ----------
 html("""
 <style>
-/* Seitenleiste ausblenden: die Navigation steht jetzt oben */
+/* Seitenleiste ausblenden: die Navigation steht oben */
 [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="collapsedControl"] {
     display: none !important;
 }
+
+/* ----- Farbige Überschriften ----- */
+.hero-title {
+    background: none !important; -webkit-background-clip: border-box !important; background-clip: border-box !important;
+    -webkit-text-fill-color: initial !important; color: #4A3328;
+}
+.grad {
+    background: linear-gradient(90deg, #9C4A5C, #D4768A, #E39A7B, #D4768A, #9C4A5C);
+    background-size: 200% auto;
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+    animation: shimmer 9s linear infinite;
+}
+.hero-title .emoji {-webkit-text-fill-color: initial; color: initial;}
+@keyframes shimmer {
+    from {background-position: 0% center;}
+    to {background-position: 200% center;}
+}
+h2, h3 {color: #9C4A5C !important;}
+.section-title {
+    border-left: 4px solid #D4768A;
+    background: linear-gradient(90deg, #9C4A5C, #D4768A); -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+}
+.hero-eyebrow {color: #D4768A;}
+.stat-chip b {color: #D4768A;}
+
+/* ----- Kopfzeile ----- */
 .brand {display: flex; align-items: center; justify-content: center; gap: 0.9rem; margin-bottom: 1rem;}
 .brand .logo-badge {margin: 0; width: 50px; height: 50px; font-size: 1.5rem;}
-.brand-name {font-family: Georgia, 'Times New Roman', serif; font-size: 1.7rem; font-weight: 700; color: #4A3328; line-height: 1.1;}
+.brand-name {font-family: Georgia, 'Times New Roman', serif; font-size: 1.7rem; font-weight: 700; line-height: 1.1;}
 .brand-tag {color: #967D72; font-size: 0.72rem; letter-spacing: 0.14em;}
 
-/* Menü als schwebende Pillen-Leiste (bleibt beim Scrollen oben) */
+/* ----- Menü als schwebende Pillen-Leiste (bleibt beim Scrollen oben) ----- */
 .st-key-nav {position: sticky; top: 0.6rem; z-index: 60; margin-bottom: 1.4rem;}
 .st-key-nav [role="radiogroup"] {
     display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem;
@@ -1086,6 +1239,7 @@ html("""
     margin: 0; font-weight: 600; font-size: 0.92rem; color: #7A5F54; transition: color 0.2s ease;
 }
 .st-key-nav label[data-baseweb="radio"]:hover {background: rgba(216,167,160,0.22); transform: translateY(-2px);}
+.st-key-nav label[data-baseweb="radio"]:active {transform: scale(0.92);}
 .st-key-nav label[data-baseweb="radio"]:has(input:checked) {
     background: linear-gradient(135deg, #E2B5AE, #C99189);
     box-shadow: 0 8px 20px rgba(183,127,118,0.38);
@@ -1098,7 +1252,7 @@ html("""
     100% {transform: scale(1);}
 }
 
-/* Buttons: Glanz-Effekt beim Darüberfahren, Drück-Effekt beim Klicken */
+/* ----- Buttons: Glanz beim Darüberfahren, deutlicher Drück-Effekt mit Ring beim Klicken ----- */
 .stButton > button, .stDownloadButton > button {position: relative; overflow: hidden;}
 .stButton > button:before, .stDownloadButton > button:before {
     content: ""; position: absolute; top: 0; left: -120%; width: 70%; height: 100%;
@@ -1107,12 +1261,25 @@ html("""
 }
 .stButton > button:hover:before, .stDownloadButton > button:hover:before {left: 150%;}
 .stButton > button:active, .stDownloadButton > button:active {
-    transform: scale(0.95); box-shadow: 0 3px 8px rgba(183,127,118,0.25);
+    transform: scale(0.9); box-shadow: 0 0 0 8px rgba(216,167,160,0.38);
 }
 
+/* ----- Einblend-Animationen: Seiten und Ergebnisse gleiten sanft herein ----- */
+@keyframes fadeup {
+    from {opacity: 0; transform: translateY(16px);}
+    to {opacity: 1; transform: translateY(0);}
+}
+.hero, .section-card, .feature-card, .stat-chip, .stat-card, .step, .bar-row, .quote {
+    animation: fadeup 0.55s ease backwards;
+}
+/* Ergebnis-Balken wachsen von links nach rechts */
+@keyframes grow {from {transform: scaleX(0);}}
+.bar-fill {transform-origin: left center; animation: grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;}
+
 @media (prefers-reduced-motion: reduce) {
-    .st-key-nav label[data-baseweb="radio"], .stButton > button, .stDownloadButton > button {transition: none;}
+    .grad, .hero, .section-card, .feature-card, .stat-chip, .stat-card, .step, .bar-row, .quote, .bar-fill,
     .st-key-nav label[data-baseweb="radio"]:has(input:checked) {animation: none;}
+    .st-key-nav label[data-baseweb="radio"], .stButton > button, .stDownloadButton > button {transition: none;}
     .stButton > button:before, .stDownloadButton > button:before {display: none;}
 }
 </style>
@@ -1122,7 +1289,7 @@ html("""
 <div class="brand">
 <div class="logo-badge">🌸</div>
 <div>
-<div class="brand-name">SkinCareApp</div>
+<div class="brand-name"><span class="grad">SkinCareApp</span></div>
 <div class="brand-tag">DEINE PERSÖNLICHE SKINCARE-WELT</div>
 </div>
 </div>

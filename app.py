@@ -1169,6 +1169,436 @@ def html(body, sidebar=False):
     body = re.sub(r'<div class="hero-title"([^>]*)>(.*?)</div>', _titel_aufteilen, str(body), flags=re.S)
     _html_ohne_titel_fix(body, sidebar)
 
+# ============================================================
+# BLOCK 3 (ab hier ersetzen): Einwilligung, Verknüpfungen, Quiz, Menü
+# ============================================================
+import random
+
+import streamlit.components.v1 as components
+
+
+def go_to(name):
+    """Wechselt die Seite (für Menü-Kacheln und Link-Buttons)."""
+    st.session_state.page = name
+    st.session_state.scroll_top = True
+
+
+def open_routine(focus):
+    """Öffnet den Pflegeplan mit vorausgewähltem Fokus."""
+    st.session_state["routine_focus"] = focus
+    st.session_state.page = "Pflegeplan"
+    st.session_state.scroll_top = True
+
+
+def scroll_to_top():
+    """Scrollt nach einem Seitenwechsel wieder nach oben."""
+    skript = ("<script>const m = window.parent.document.querySelector('[data-testid=\"stMain\"]');"
+              "if (m) {m.scrollTo({top: 0, behavior: 'smooth'});}</script>")
+    if hasattr(st, "iframe"):
+        st.iframe(skript, height=1)  # neuere Streamlit-Versionen
+    else:
+        components.html(skript, height=0)  # ältere Streamlit-Versionen
+
+
+# ---------- KI-Analyse mit Einwilligung ----------
+def set_consent():
+    st.session_state.consent_given = st.session_state.consent_box
+
+
+def page_analysis():
+    hero("🤖 KI-Hautanalyse",
+         "Lade ein Selfie hoch oder nutze deine Kamera. Die KI ordnet das Bild "
+         "einem sichtbaren Hautmerkmal zu. Das Modell wurde von uns selbst trainiert.")
+    card("""
+    <span class="badge">KI-Analyse</span>
+    <span class="badge badge-green">Privatsphäre</span>
+    <p style="margin:0.8rem 0 0 0;">
+    Wir speichern dein Foto nicht und senden es an keinen externen KI-Dienst. Die App läuft auf
+    Streamlit Community Cloud: Dein Foto wird dorthin übertragen und nur für die Analyse im
+    Arbeitsspeicher verarbeitet.
+    </p>
+    """)
+
+    if not model_files_ready():
+        show_setup_help()
+        return
+
+    # Ohne Einwilligung gibt es weder Upload noch Kamera
+    consent = st.checkbox(
+        "Ich bin einverstanden, dass mein Foto zur Analyse verarbeitet wird. Die App läuft auf "
+        "Streamlit Community Cloud, das Foto wird dorthin übertragen und von uns nicht gespeichert.",
+        value=st.session_state.get("consent_given", False), key="consent_box", on_change=set_consent)
+    if not consent:
+        empty_state("🔒", "Zuerst deine Einwilligung",
+                    "Setze das Häkchen, dann kannst du ein Foto hochladen oder aufnehmen.")
+        return
+
+    n = st.session_state.reset_count
+    source = st.radio("Bildquelle", ["📁 Foto hochladen", "📷 Selfie aufnehmen"],
+                      horizontal=True, label_visibility="collapsed")
+
+    # Nur EINE Quelle ist aktiv, damit nie zwei Bilder gleichzeitig analysiert werden.
+    if source == "📁 Foto hochladen":
+        file = st.file_uploader("Selfie hochladen (JPG, JPEG, PNG)",
+                                type=["jpg", "jpeg", "png"], key=f"upload_{n}")
+    else:
+        st.caption("Dein Browser fragt eventuell nach der Erlaubnis für die Kamera. "
+                   "Falls sie nicht funktioniert, nutze den Foto-Upload.")
+        file = st.camera_input("Selfie aufnehmen", key=f"camera_{n}")
+
+    if file is None:
+        empty_state("📸", "Bereit für deine Analyse?", "Lade ein Foto hoch oder öffne deine Kamera.")
+        return
+
+    image, error = load_valid_image(file)
+    if error:
+        st.error(error)
+        return
+
+    col1, col2 = st.columns(2)
+    with col1:
+        st.image(image, caption="Dein Foto")
+    with col2:
+        card("""
+        <div style="font-weight:650; color:#4A3328; font-size:1.1rem;">Foto-Qualität</div>
+        <p class="small" style="margin-bottom:0;">Für bessere Ergebnisse sollte dein Gesicht
+        gut sichtbar, mittig im Bild und ausreichend beleuchtet sein. Das Bild wird quadratisch zugeschnitten.</p>
+        """)
+        for hint in check_photo_quality(image):
+            st.warning(hint)
+
+    col1, col2 = st.columns(2)
+    col1.button("Bild entfernen", on_click=reset_image)
+    analyze = col2.button("✨ Haut analysieren")
+
+    if analyze:
+        try:
+            with st.spinner("Deine Haut wird analysiert ..."):
+                results = classify(image)
+            st.session_state.result = results
+            st.session_state.history.append({
+                "Zeit": datetime.now().strftime("%H:%M:%S"),
+                "Ergebnis": results[0][0],
+                "Sicherheit": f"{results[0][2]:.0%}",
+            })
+        except Exception as error_info:  # keine Bilddaten in Fehlermeldungen
+            st.session_state.result = None
+            st.error("Das KI-Modell konnte nicht geladen oder ausgeführt werden.")
+            with st.expander("Technische Details"):
+                st.code(f"{type(error_info).__name__}: {error_info}")
+
+    if st.session_state.result:
+        show_results(st.session_state.result)
+
+    if st.session_state.history:
+        with st.expander("Verlauf dieser Sitzung (ohne Fotos)"):
+            st.table(st.session_state.history)
+
+
+# ---------- Ergebnis mit dem Rest der App verknüpfen ----------
+# Klasse: (Fokus im Pflegeplan, passende Wirkstoffe aus dem Lexikon)
+VERKNUEPFUNG = {
+    "Rötungen": ("Rötungen", ["Niacinamid", "Centella Asiatica (Cica)", "Panthenol"]),
+    "Hautunreinheiten": ("Unreinheiten", ["Salicylsäure", "Niacinamid", "Azelainsäure"]),
+    "Sichtbare Poren": ("Ausgeglichene Pflege", ["Niacinamid", "Salicylsäure", "Hyaluronsäure"]),
+}
+
+
+def show_connections(results):
+    """Zeigt nach einem sicheren Ergebnis passende Wirkstoffe und Links zu den anderen Seiten."""
+    top_name, _, top_score = results[0]
+    if top_name == UNCLEAR_LABEL or top_score < CONFIDENCE_THRESHOLD or top_name not in VERKNUEPFUNG:
+        return
+    focus, names = VERKNUEPFUNG[top_name]
+    names = [name for name in names if name in ACTIVES]
+
+    divider()
+    section_title("Wie geht es weiter?")
+    st.markdown(f"Zu **{top_name}** werden in der Pflege häufig diese Wirkstoffe genannt. "
+                "Das ist keine Empfehlung und keine Behandlung.")
+    for column, name in zip(st.columns(len(names)), names):
+        icon, category, _, benefits, _ = ACTIVES[name]
+        with column:
+            html(f"""
+            <div class="feature-card">
+            <div class="feature-icon">{icon}</div>
+            <div class="feature-title">{name}</div>
+            <div class="feature-text">{category}: {benefits[0]}</div>
+            </div>
+            """)
+
+    col1, col2, col3 = st.columns(3)
+    col1.button("Wirkstoffe ansehen", key="link_actives", on_click=go_to, args=("Wirkstoffe",))
+    col2.button(f"Pflegeplan: Fokus {focus}", key="link_routine", on_click=open_routine, args=(focus,))
+    col3.button("Produkt prüfen", key="link_ingredients", on_click=go_to, args=("Inhaltsstoffe",))
+
+
+_show_results_basis = show_results
+
+
+def show_results(results):
+    """Zeigt das Ergebnis wie bisher und danach die Verknüpfungen."""
+    _show_results_basis(results)
+    show_connections(results)
+
+
+# ---------- Pflegeplan: Fokus kann vom Ergebnis vorausgewählt werden ----------
+def page_routine():
+    hero("🧴 Persönlicher Pflegeplan", "Eine einfache Morgen- und Abendroutine zum Abhaken.")
+
+    skin_tips = {
+        "Noch nicht sicher": "Beobachte, wie sich deine Haut mittags anfühlt, das zeigt oft den Hauttyp.",
+        "Normal": "Eine einfache Basispflege genügt meist.",
+        "Trocken": "Eine reichhaltigere Creme und mildes Reinigen mit lauwarmem Wasser helfen oft.",
+        "Ölig": "Leichte Gel-Cremes passen oft gut. Trotzdem eincremen.",
+        "Mischhaut": "Eine leichte Creme für das ganze Gesicht ist meist ein guter Start.",
+        "Empfindlich": "Wenige, milde Produkte. Neues immer einzeln testen.",
+    }
+    focus_tips = {
+        "Ausgeglichene Pflege": "Reinigen, eincremen, Sonnenschutz: mehr braucht es für den Anfang nicht.",
+        "Feuchtigkeit": "Eine Creme mit Glycerin oder Hyaluronsäure kann sinnvoll sein.",
+        "Unreinheiten": "Nicht komedogene Produkte wählen und nicht an Unreinheiten drücken.",
+        "Rötungen": "Milde, parfümfreie Produkte bevorzugen und Reizstoffe meiden.",
+        "Hautbarriere": "Auf Produkte mit Ceramiden achten und nicht zu oft peelen.",
+        "Sonnenschutz": "Täglich Sonnenschutz, auch bei bewölktem Wetter.",
+    }
+    skin_type = st.selectbox("Welcher Hauttyp passt am ehesten zu dir?", list(skin_tips))
+    focus = st.selectbox("Was möchtest du besonders berücksichtigen?", list(focus_tips), key="routine_focus")
+
+    space()
+    routines = [
+        ("morning", '<span class="badge">☀️ MORGEN</span>', "Deine Morgenroutine", [
+            ("Sanfte Reinigung", "Entfernt Schweiß und überschüssiges Hautfett."),
+            ("Feuchtigkeit", "Eine Creme passend zu deinem Hautgefühl."),
+            ("Sonnenschutz", "Der wichtigste Schritt am Morgen.")]),
+        ("evening", '<span class="badge badge-purple">🌙 ABEND</span>', "Deine Abendroutine", [
+            ("Reinigung", "Entfernt Make-up, Schmutz und Sonnenschutz."),
+            ("Wirkstoff (optional)", "Nur, wenn er zu deiner Routine passt."),
+            ("Feuchtigkeitspflege", "Unterstützt die Haut über Nacht.")]),
+    ]
+    for column, (prefix, badge, title, steps) in zip(st.columns(2), routines):
+        with column:
+            html(f'<div class="section-card">{badge}<h3>{title}</h3></div>')
+            done = 0
+            for step_title, description in steps:
+                if st.checkbox(step_title, key=f"{prefix}_{step_title}"):
+                    done += 1
+                st.caption(description)
+            st.progress(done / len(steps), text=f"{done} von {len(steps)} erledigt")
+
+    space()
+    html(f"""
+    <div class="quote">
+    <b>Dein Fokus:</b> {focus}<br>
+    <span style="font-size:0.9rem;">{focus_tips[focus]}</span><br>
+    <span style="font-size:0.9rem;">Hauttyp {skin_type}: {skin_tips[skin_type]}</span>
+    </div>
+    """)
+    space()
+    st.info("Die Routine ist eine allgemeine Orientierung und keine individuelle Behandlung.")
+
+
+# ---------- Quiz: 20 Fragen, jede Runde 8 zufällige, gemischte Antworten ----------
+QUIZ_RUNDE = 8
+
+QUIZ = [
+    {"cat": "Routine", "q": "Welcher Schritt gehört morgens besonders zur Basisroutine?",
+     "options": ["Sonnenschutz", "Sehr starkes Peeling", "Parfüm auf die Haut", "Gesicht mit heißem Wasser waschen"],
+     "answer": "Sonnenschutz",
+     "why": "Sonnenschutz ist ein wichtiger Teil einer allgemeinen Morgenroutine."},
+    {"cat": "Wirkstoffe", "q": "Welcher Wirkstoff wird häufig mit Feuchtigkeitspflege verbunden?",
+     "options": ["Hyaluronsäure", "Parfum", "Menthol", "Alkohol Denat."],
+     "answer": "Hyaluronsäure",
+     "why": "Hyaluronsäure wird häufig als feuchtigkeitsbindender Wirkstoff eingesetzt."},
+    {"cat": "Hauttypen", "q": "Was ist bei empfindlicher Haut grundsätzlich sinnvoll?",
+     "options": ["Milde Pflege verwenden", "Jeden Tag stark peelen", "Sehr heißes Wasser benutzen",
+                 "Möglichst viele Produkte gleichzeitig"],
+     "answer": "Milde Pflege verwenden",
+     "why": "Eine einfache, milde Routine hilft, unnötige Reizung zu vermeiden."},
+    {"cat": "Wirkstoffe", "q": "Welcher Wirkstoff gehört zur Vitamin-A-Gruppe?",
+     "options": ["Retinol", "Glycerin", "Hyaluronsäure", "Panthenol"],
+     "answer": "Retinol",
+     "why": "Retinol gehört zu den Vitamin-A-Derivaten."},
+    {"cat": "Gesundheit", "q": "Was sollte man bei einem schmerzhaften Hautproblem tun?",
+     "options": ["Bei Bedarf ärztlich abklären lassen", "Immer selbst ausdrücken", "Sehr stark schrubben",
+                 "Das Problem ignorieren"],
+     "answer": "Bei Bedarf ärztlich abklären lassen",
+     "why": "Starke oder schmerzhafte Hautprobleme sollten professionell abgeklärt werden."},
+    {"cat": "Sonnenschutz", "q": "Wie oft sollte man bei längerem Aufenthalt in der Sonne nachcremen?",
+     "options": ["Etwa alle 2 Stunden und nach dem Schwimmen", "Nur einmal morgens", "Nur bei Sonnenbrand",
+                 "Gar nicht, wenn man LSF 50 benutzt"],
+     "answer": "Etwa alle 2 Stunden und nach dem Schwimmen",
+     "why": "Der Schutz lässt durch Schwitzen, Abrieb und Wasser nach. Deshalb regelmäßig nachcremen."},
+    {"cat": "Sonnenschutz", "q": "Braucht man auch an bewölkten Tagen Sonnenschutz?",
+     "options": ["Ja, UV-Strahlung dringt auch durch Wolken", "Nein, nur bei strahlendem Sonnenschein",
+                 "Nur im Winter", "Nur am Strand"],
+     "answer": "Ja, UV-Strahlung dringt auch durch Wolken",
+     "why": "Ein großer Teil der UV-Strahlung kommt auch bei Bewölkung an."},
+    {"cat": "Sonnenschutz", "q": "Wofür steht die Abkürzung LSF?",
+     "options": ["Lichtschutzfaktor", "Langzeit-Schutz-Formel", "Leichter Sonnen-Film", "Luft-Schutz-Filter"],
+     "answer": "Lichtschutzfaktor",
+     "why": "Der Lichtschutzfaktor gibt an, wie stark ein Produkt vor UVB-Strahlung schützt."},
+    {"cat": "Reinigung", "q": "Welches Wasser ist für die Gesichtsreinigung meist am besten?",
+     "options": ["Lauwarmes Wasser", "Sehr heißes Wasser", "Eiskaltes Wasser", "Gar kein Wasser"],
+     "answer": "Lauwarmes Wasser",
+     "why": "Sehr heißes Wasser kann die Haut austrocknen und reizen. Lauwarm ist meist angenehmer."},
+    {"cat": "Reinigung", "q": "Warum sollte man Peelings nicht zu oft anwenden?",
+     "options": ["Sie können die Hautbarriere reizen", "Sie machen die Haut dauerhaft glatter",
+                 "Sie ersetzen den Sonnenschutz", "Sie lassen Poren verschwinden"],
+     "answer": "Sie können die Hautbarriere reizen",
+     "why": "Zu häufiges Peelen kann die Haut empfindlich machen und austrocknen."},
+    {"cat": "Hauttypen", "q": "Welche Haut glänzt oft an Stirn und Nase, ist an den Wangen aber normal oder trocken?",
+     "options": ["Mischhaut", "Trockene Haut", "Normale Haut", "Sehr empfindliche Haut"],
+     "answer": "Mischhaut",
+     "why": "Bei Mischhaut ist die T-Zone (Stirn, Nase, Kinn) oft fettiger als der Rest des Gesichts."},
+    {"cat": "Hauttypen", "q": "Was bedeutet „nicht komedogen“ auf einem Pflegeprodukt?",
+     "options": ["Es soll die Poren möglichst nicht verstopfen", "Es enthält keine Duftstoffe", "Es ist vegan",
+                 "Es ist wasserfest"],
+     "answer": "Es soll die Poren möglichst nicht verstopfen",
+     "why": "Komedogene Produkte können Mitesser begünstigen. Nicht komedogene sind darauf ausgelegt, das zu vermeiden."},
+    {"cat": "Wirkstoffe", "q": "Wofür steht die Abkürzung AHA in der Hautpflege?",
+     "options": ["Alpha-Hydroxysäure", "Anti-Haut-Alterung", "Aktiver Haut-Aufbau", "Allergie-Hemmender Wirkstoff"],
+     "answer": "Alpha-Hydroxysäure",
+     "why": "AHAs wie Glykolsäure oder Milchsäure werden in Peelings und Seren verwendet."},
+    {"cat": "Wirkstoffe", "q": "Was sollte man nach der Anwendung von AHA-Säuren tagsüber besonders beachten?",
+     "options": ["Sonnenschutz verwenden", "Mehr Parfüm auftragen", "Heißer duschen", "Nichts Besonderes"],
+     "answer": "Sonnenschutz verwenden",
+     "why": "AHAs können die Haut sonnenempfindlicher machen."},
+    {"cat": "Wirkstoffe", "q": "Welcher Stoff ist ein mineralischer UV-Filter?",
+     "options": ["Zinkoxid", "Niacinamid", "Glycerin", "Panthenol"],
+     "answer": "Zinkoxid",
+     "why": "Zinkoxid und Titandioxid sind mineralische UV-Filter und liegen auf der Hautoberfläche."},
+    {"cat": "Wirkstoffe", "q": "Wie führt man Retinol am besten ein?",
+     "options": ["Langsam, an wenigen Abenden pro Woche, tagsüber mit Sonnenschutz",
+                 "Sofort jeden Tag in hoher Konzentration", "Nur mittags", "Zusammen mit mehreren Säuren am selben Abend"],
+     "answer": "Langsam, an wenigen Abenden pro Woche, tagsüber mit Sonnenschutz",
+     "why": "So kann sich die Haut daran gewöhnen. Retinol kann reizen und die Haut sonnenempfindlicher machen."},
+    {"cat": "Hautbarriere", "q": "Welche Stoffe unterstützen die Hautbarriere?",
+     "options": ["Ceramide", "Menthol", "Alkohol Denat.", "Parfum"],
+     "answer": "Ceramide",
+     "why": "Ceramide sind natürliche Bestandteile der Hautbarriere und kommen auch in Pflegeprodukten vor."},
+    {"cat": "Routine", "q": "In welcher Reihenfolge trägt man Pflegeprodukte meist auf?",
+     "options": ["Von dünnflüssig (z. B. Serum) zu reichhaltig (z. B. Creme)", "Erst Creme, dann Serum",
+                 "Alles zusammen mischen", "Erst Sonnenschutz, dann Reinigung"],
+     "answer": "Von dünnflüssig (z. B. Serum) zu reichhaltig (z. B. Creme)",
+     "why": "Dünne Produkte ziehen leichter ein. Der Sonnenschutz kommt morgens als letzter Schritt."},
+    {"cat": "Gesundheit", "q": "Warum sollte man Pickel nicht ausdrücken?",
+     "options": ["Es kann Entzündungen und Narben fördern", "Sie wachsen dann immer nach", "Es ist verboten",
+                 "Die Haut wird dadurch dauerhaft trocken"],
+     "answer": "Es kann Entzündungen und Narben fördern",
+     "why": "Durch Ausdrücken können Bakterien tiefer in die Haut gelangen und die Haut wird gereizt."},
+    {"cat": "Hauttypen", "q": "Was ist sinnvoll, wenn man ein neues Produkt bei empfindlicher Haut ausprobiert?",
+     "options": ["Zuerst an einer kleinen Stelle testen", "Mehrere neue Produkte gleichzeitig verwenden",
+                 "Sofort das ganze Gesicht eincremen", "Nur nachts verwenden"],
+     "answer": "Zuerst an einer kleinen Stelle testen",
+     "why": "So erkennt man mögliche Reaktionen früh. Neue Produkte am besten einzeln einführen."},
+]
+
+
+def quiz_start():
+    """Startet eine neue Runde mit zufälligen Fragen und gemischten Antworten."""
+    state = st.session_state
+    state.quiz_round = state.get("quiz_round", 0) + 1
+    order = random.sample(range(len(QUIZ)), min(QUIZ_RUNDE, len(QUIZ)))
+    state.quiz_order = order
+    state.quiz_options = {i: random.sample(QUIZ[i]["options"], len(QUIZ[i]["options"])) for i in order}
+    state.quiz_index = 0
+    state.quiz_score = 0
+    state.quiz_checked = False
+    state.quiz_correct = False
+    state.quiz_wrong = []
+
+
+def quiz_check():
+    state = st.session_state
+    question_id = state.quiz_order[state.quiz_index]
+    answer = state.get(f"quiz_{state.quiz_round}_{state.quiz_index}")
+    state.quiz_checked = True
+    state.quiz_correct = answer == QUIZ[question_id]["answer"]
+    if state.quiz_correct:
+        state.quiz_score += 1
+    else:
+        state.quiz_wrong.append((question_id, answer))
+
+
+def quiz_next():
+    st.session_state.quiz_index += 1
+    st.session_state.quiz_checked = False
+
+
+def quiz_result(total):
+    score = st.session_state.quiz_score
+    if score / total >= 0.9:
+        title, text = "Hautpflege-Profi", "Wow, du kennst dich richtig gut aus!"
+    elif score / total >= 0.6:
+        title, text = "Gut dabei", "Solides Wissen. Ein paar Dinge kannst du noch vertiefen."
+    else:
+        title, text = "Noch Luft nach oben", "Schau ins Wirkstoff-Lexikon und probiere eine neue Runde."
+    card(f"""
+    <div style="text-align:center;">
+    <div style="font-size:3rem;">🏆</div>
+    <div style="font-size:1.7rem; font-weight:700; color:#9C4A5C; font-family:Georgia,serif;">{title}</div>
+    <div style="font-size:1.1rem; color:#8D756A; margin-top:0.5rem;">
+    Dein Ergebnis: <b>{score} / {total}</b><br>{text}
+    </div>
+    </div>
+    """)
+
+    wrong = st.session_state.quiz_wrong
+    if wrong:
+        st.markdown("### Das kannst du dir noch einmal ansehen")
+        for question_id, given in wrong:
+            question = QUIZ[question_id]
+            with st.expander(question["q"]):
+                st.write(f"Deine Antwort: {given}")
+                st.write(f"Richtig: {question['answer']}")
+                st.info(question["why"])
+    else:
+        st.success("Alle Fragen richtig!")
+
+    col1, col2 = st.columns(2)
+    col1.button("Neue Runde", on_click=quiz_start)
+    col2.button("Wirkstoff-Lexikon öffnen", key="quiz_to_actives", on_click=go_to, args=("Wirkstoffe",))
+
+
+def page_quiz():
+    hero("🎯 Hautpflege-Quiz",
+         f"Teste dein Wissen über Hautpflege. Jede Runde hat {QUIZ_RUNDE} zufällige Fragen "
+         f"aus {len(QUIZ)}, die Antworten sind gemischt.")
+    if "quiz_order" not in st.session_state:
+        quiz_start()
+
+    order = st.session_state.quiz_order
+    total = len(order)
+    index = st.session_state.quiz_index
+    if index >= total:
+        quiz_result(total)
+        return
+
+    question_id = order[index]
+    question = QUIZ[question_id]
+    st.progress(index / total, text=f"Frage {index + 1} von {total} · Punkte: {st.session_state.quiz_score}")
+    card(f"""
+    <span class="badge">{question["cat"]}</span>
+    <h3 style="margin:0.8rem 0 0 0;">{question["q"]}</h3>
+    """)
+
+    checked = st.session_state.quiz_checked
+    answer = st.radio("Antwort auswählen", st.session_state.quiz_options[question_id], index=None,
+                      key=f"quiz_{st.session_state.quiz_round}_{index}",
+                      label_visibility="collapsed", disabled=checked)
+
+    if not checked:
+        st.button("Antwort prüfen", on_click=quiz_check, disabled=answer is None)
+        return
+
+    if st.session_state.quiz_correct:
+        st.success(f"Richtig! {question['why']}")
+    else:
+        st.error(f"Nicht ganz. Richtig ist: {question['answer']}. {question['why']}")
+    st.button("Weiter" if index + 1 < total else "Ergebnis ansehen", on_click=quiz_next)
+
+
 PAGES = {
     "Start": ("home", page_home),
     "KI-Analyse": ("psychology", page_analysis),
@@ -1310,11 +1740,6 @@ if "page" not in st.session_state:
     st.session_state.page = "Start"
 
 
-def go_to(name):
-    """Wird beim Klick auf eine Menü-Kachel aufgerufen."""
-    st.session_state.page = name
-
-
 html("""
 <div class="brand">
 <div class="logo-badge">🌸</div>
@@ -1342,6 +1767,9 @@ html("""
 .st-key-navbtn_AKTIV button p, .st-key-navbtn_AKTIV button [data-testid="stIconMaterial"] {color: #FFFFFF !important;}
 </style>
 """.replace("AKTIV", str(aktiv)))
+
+if st.session_state.pop("scroll_top", False):
+    scroll_to_top()
 
 PAGES[st.session_state.page][1]()
 

@@ -1044,6 +1044,7 @@ def page_about():
 # NAVIGATION UND START
 # ============================================================
 
+
 # ============================================================
 # ERWEITERUNGEN: mehr Wirkstoffe, farbige Überschriften, Animationen, Navigation
 # ============================================================
@@ -1168,6 +1169,7 @@ def html(body, sidebar=False):
     """Wie vorher, aber Überschriften werden vorher passend aufgeteilt."""
     body = re.sub(r'<div class="hero-title"([^>]*)>(.*?)</div>', _titel_aufteilen, str(body), flags=re.S)
     _html_ohne_titel_fix(body, sidebar)
+
 
 # ============================================================
 # BLOCK 3 (ab hier ersetzen): Einwilligung, Verknüpfungen, Quiz, Menü
@@ -1296,6 +1298,42 @@ def page_analysis():
 
 
 # ---------- Ergebnis mit dem Rest der App verknüpfen ----------
+# Die Namen der Klassen kommen aus labels.txt. Hier steht, welche Klassen eine besondere Bedeutung haben.
+LABEL_OK = "Alles in Ordnung"
+LABEL_KEIN_GESICHT = "Kein Gesicht erkannt"
+LABEL_ANZEIGE = {"Sichtbareporen": "Sichtbare Poren"}  # schönere Schreibweise für die Anzeige
+
+TRAINING_SOURCE = (
+    "Rötungen (600 Bilder), Hautunreinheiten (1215) und Sichtbare Poren (600): Kaggle-Datensatz "
+    "„Facial Skin (Acne, Pigmentation, Pores, Wrinkles)“ von shijo96john. "
+    "Alles in Ordnung (1028): Kaggle-Datensatz „Human Faces Dataset“ von kaustubhdhote. "
+    "Kein Gesicht erkannt (4630): Kaggle-Datensatz „Random Image Sample Dataset“ von pankajkumar2002."
+)
+
+
+def read_labels():
+    """Liest labels.txt (Zeilen wie '0 Rötungen'). Gibt eine Liste der Namen zurück."""
+    path = find_file(LABELS_FILE)
+    if path is None:
+        return []
+    names = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        parts = line.split(maxsplit=1)
+        name = parts[1] if len(parts) == 2 and parts[0].isdigit() else line
+        names.append(LABEL_ANZEIGE.get(name, name))
+    return names
+
+
+# Erklärung und Tipps, wenn das Modell keine der drei Auffälligkeiten sieht
+CARE_OK = ("Das Modell erkennt auf deinem Foto keine der drei Auffälligkeiten "
+           "(Rötungen, Hautunreinheiten, sichtbare Poren). Das ist keine Garantie und keine Diagnose.", [
+    "Eine einfache Basispflege genügt meist: reinigen, eincremen, Sonnenschutz.",
+    "Täglich Sonnenschutz verwenden.",
+    "Bei Beschwerden oder auffälligen Veränderungen der Haut ärztlichen Rat holen."])
+
 # Klasse: (Fokus im Pflegeplan, passende Wirkstoffe aus dem Lexikon)
 VERKNUEPFUNG = {
     "Rötungen": ("Rötungen", ["Niacinamid", "Centella Asiatica (Cica)", "Panthenol"]),
@@ -1307,7 +1345,7 @@ VERKNUEPFUNG = {
 def show_connections(results):
     """Zeigt nach einem sicheren Ergebnis passende Wirkstoffe und Links zu den anderen Seiten."""
     top_name, _, top_score = results[0]
-    if top_name == UNCLEAR_LABEL or top_score < CONFIDENCE_THRESHOLD or top_name not in VERKNUEPFUNG:
+    if top_score < CONFIDENCE_THRESHOLD or top_name not in VERKNUEPFUNG:
         return
     focus, names = VERKNUEPFUNG[top_name]
     names = [name for name in names if name in ACTIVES]
@@ -1333,12 +1371,43 @@ def show_connections(results):
     col3.button("Produkt prüfen", key="link_ingredients", on_click=go_to, args=("Inhaltsstoffe",))
 
 
-_show_results_basis = show_results
-
-
 def show_results(results):
-    """Zeigt das Ergebnis wie bisher und danach die Verknüpfungen."""
-    _show_results_basis(results)
+    """Zeigt das Ergebnis: kein Gesicht, unsicher, alles in Ordnung oder eine Auffälligkeit."""
+    space()
+    hero("Analyse abgeschlossen ✨", "Hier siehst du die wichtigsten Ergebnisse.", small=True)
+    top_name, _, top_score = results[0]
+
+    if top_name == LABEL_KEIN_GESICHT:
+        st.warning("Auf diesem Foto wurde kein Gesicht erkannt. Bitte lade ein Selfie hoch, "
+                   "auf dem dein Gesicht gut sichtbar ist.")
+        st.caption(f"Höchster Modellwert: {top_name} mit {top_score:.0%}.")
+    elif top_score < CONFIDENCE_THRESHOLD:
+        st.warning("Wir konnten dieses Bild nicht sicher auswerten. Bitte versuche ein anderes Foto.")
+        st.caption(f"Höchster Modellwert: {top_name} mit {top_score:.0%}, "
+                   f"Schwelle {CONFIDENCE_THRESHOLD:.0%}.")
+    else:
+        explanation, tips = CARE_OK if top_name == LABEL_OK else CARE.get(top_name, ("", []))
+        card(f"""
+        <span class="badge badge-green">Höchster Modellwert</span>
+        <h3 style="margin-top:0.7rem;">{top_name}</h3>
+        <p>{explanation}</p>
+        <div style="font-size:1.8rem; font-weight:700; color:#4A3328;">{top_score:.0%}</div>
+        <div class="small">Modell-Sicherheit</div>
+        """)
+        if tips:
+            st.markdown("### 💡 Allgemeine Pflegetipps")
+            for tip in tips:
+                html(f'<div class="step">🌿 {tip}</div>')
+
+    st.markdown("### 📊 Alle Modellwerte")
+    for position, (name, _, score) in enumerate(results):
+        score_bar(name, score, top=(position == 0))
+
+    st.caption(f"Das Modell wählt eine Kategorie pro Bild und erkennt nicht mehrere Merkmale gleichzeitig. "
+               f"Nicht erkannt: {', '.join(NOT_SUPPORTED)}. Hohe Werte bedeuten nicht automatisch, dass das "
+               f"Ergebnis stimmt. Die Werte sind keine medizinischen Messwerte.")
+    st.download_button("📄 Analysebericht herunterladen (ohne Foto)", build_report(results),
+                       file_name="skincare_bericht.txt", mime="text/plain")
     show_connections(results)
 
 

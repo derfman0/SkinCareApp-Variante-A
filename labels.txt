@@ -1,0 +1,5 @@
+0 Hautunreinheiten
+1 Rötungen
+2 Sichtbareporen
+3 Alles in Ordnung
+4 Kein Gesicht erkannt

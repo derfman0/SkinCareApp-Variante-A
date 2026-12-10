@@ -36,8 +36,8 @@ Quelle aller Bilder: Kaggle. Die Lizenz steht jeweils auf der Kaggle-Seite unter
 | Rötungen | 600 | [Facial Skin (Acne, Pigmentation, Pores, Wrinkles)](https://www.kaggle.com/datasets/shijo96john/facial-skin-acne-pigmentation-pores-wrinkles) (shijo96john) |
 | Hautunreinheiten | 1215 | derselbe Datensatz |
 | Sichtbare Poren | 600 | derselbe Datensatz |
-| Alles in Ordnung | 1028 | [Human Faces Dataset](https://www.kaggle.com/datasets/kaustubhdhote/human-faces-dataset?select=Human+Faces+Dataset) (kaustubhdhote) |
-| Kein Gesicht erkannt | 4630 | [Random Image Sample Dataset](https://www.kaggle.com/datasets/pankajkumar2002/random-image-sample-dataset) (pankajkumar2002) |
+| Alles in Ordnung | 4630 | [Human Faces Dataset](https://www.kaggle.com/datasets/kaustubhdhote/human-faces-dataset?select=Human+Faces+Dataset) (kaustubhdhote) |
+| Kein Gesicht erkannt | 1028 | [Random Image Sample Dataset](https://www.kaggle.com/datasets/pankajkumar2002/random-image-sample-dataset) (pankajkumar2002) |
 
 Lizenz des ersten Datensatzes: Apache 2.0 (Angabe des Projektteams, auf der Kaggle-Seite zu prüfen).
 

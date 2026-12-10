@@ -18,7 +18,6 @@ Live-App: https://skincareapp-variante-a.streamlit.app/
 | `keras_model.h5` | das trainierte Modell (Export aus Teachable Machine) |
 | `labels.txt` | die Namen der Klassen |
 | `requirements.txt` | benötigte Python-Pakete |
-| `evaluate.py` | Auswertung des Modells mit eigenen Testbildern |
 | `.streamlit/config.toml` | Farben und Einstellungen der App |
 
 ## Eigenes Modell

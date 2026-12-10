@@ -50,13 +50,6 @@ Zufallsbilder = "Kein Gesicht erkannt").
 - Das Modell wählt genau eine Klasse pro Bild und erkennt nicht mehrere Merkmale gleichzeitig.
 - "Alles in Ordnung" heißt nur, dass keine der drei Auffälligkeiten erkannt wurde. Es ist keine Diagnose.
 
-## Auswertung mit eigenen Testbildern
-Mit `evaluate.py` lässt sich das Modell mit Bildern prüfen, die nicht im Training waren.
-Pro Klasse einen Ordner mit dem Klassennamen anlegen und starten:
-```
-python evaluate.py testbilder
-```
-Das Skript gibt eine Tabelle (richtig erkannt pro Klasse) und eine Verwechslungsmatrix aus.
 
 ## Technischer Hinweis
 Teachable-Machine-Modelle (`.h5`) lassen sich mit neuem Keras 3 nicht direkt laden

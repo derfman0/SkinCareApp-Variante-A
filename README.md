@@ -3,7 +3,7 @@
 Streamlit-App, die ein Selfie mit einem **selbst trainierten** KI-Modell einer sichtbaren
 Hautmerkmal-Kategorie zuordnet. Schulprojekt, keine medizinische Diagnose.
 
-Live-App: https://github.com/derfman0/SkinCareApp-Variante-A
+Live-App: https://skincareapp-variante-a.streamlit.app/
 
 ## Funktionen
 - KI-Hautanalyse (Upload oder Kamera) mit Einwilligung vor der Analyse und Foto-Qualitätscheck

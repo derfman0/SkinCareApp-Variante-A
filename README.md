@@ -48,9 +48,6 @@ Zufallsbilder = "Kein Gesicht erkannt").
 
 ## Grenzen
 - Das Modell wählt genau eine Klasse pro Bild und erkennt nicht mehrere Merkmale gleichzeitig.
-- Die Klassen sind unterschiedlich groß (600 bis 4630 Bilder), das kann das Ergebnis verzerren.
-- Hohe Prozentwerte bedeuten nicht, dass das Ergebnis stimmt: Bei eigenen Stichproben wurden z. B. ein
-  Katzenfoto und Bildrauschen mit sehr hoher Sicherheit als "Hautunreinheiten" eingeordnet.
 - "Alles in Ordnung" heißt nur, dass keine der drei Auffälligkeiten erkannt wurde. Es ist keine Diagnose.
 
 ## Auswertung mit eigenen Testbildern
